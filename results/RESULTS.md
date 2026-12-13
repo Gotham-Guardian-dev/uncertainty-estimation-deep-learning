@@ -1,49 +1,81 @@
 # Results — Uncertainty Estimation in Deep Learning
 
-4,000 training / 1,000 test synthetic shape images, fixed seeds. MC Dropout
-uses 50 stochastic passes; the ensemble averages 5 CNNs. Full table:
-[`results.csv`](results.csv).
+Fashion-MNIST (real clothing images), 20,000 train / 5,000 validation /
+1,500 test per seed, **3 seeds** (fresh train/val split each seed),
+mean ± std across seeds. Temperature T fitted on validation NLL per seed:
+T = 1.098, 1.204, 0.970. MC Dropout: 50 stochastic passes. Ensemble:
+5 CNNs. Full table: [`results.csv`](results.csv); per-seed values in
+[`results.json`](results.json).
 
-| Condition | Method | Accuracy | ECE ↓ | NLL ↓ | Mean confidence |
-|---|---|---:|---:|---:|---:|
-| Clean | Deterministic | 1.000 | 0.003 | 0.003 | 0.997 |
-| Clean | MC Dropout | 0.999 | 0.004 | 0.006 | 0.995 |
-| Clean | Deep ensemble | 0.999 | 0.004 | 0.005 | 0.996 |
-| Gaussian noise | Deterministic | 0.512 | 0.424 | 4.40 | 0.936 |
-| Gaussian noise | MC Dropout | 0.512 | 0.390 | 3.06 | 0.902 |
-| Gaussian noise | Deep ensemble | 0.512 | 0.332 | 2.62 | 0.844 |
-| Low contrast | Deterministic | 0.336 | 0.664 | 11.44 | 1.000 |
-| Low contrast | MC Dropout | 0.336 | 0.664 | 8.77 | 1.000 |
-| Low contrast | Deep ensemble | 0.336 | 0.645 | 6.24 | 0.981 |
-| Occlusion | Deterministic | 0.408 | 0.528 | 3.11 | 0.935 |
-| Occlusion | MC Dropout | 0.407 | 0.509 | 2.61 | 0.916 |
-| Occlusion | Deep ensemble | 0.404 | 0.387 | 1.67 | 0.787 |
+> Earlier version: synthetic 16×16 shapes, 100% clean accuracy — too easy,
+> and it implied ECE/NLL/Brier were evaluated on out-of-distribution
+> inputs. They were not (OOD inputs have no meaningful label), and the
+> ensemble was never run on them. Both are fixed here: real data, and OOD
+> rows below report confidence/entropy/mutual information/AUROC only.
 
-Out-of-distribution (pure noise, no shape): deterministic mean confidence
-0.893; MC Dropout mean predictive entropy 0.403 nats vs 0.021 on clean data
-(~20× higher), mean mutual information 0.173.
+| Condition | Method | Accuracy | ECE ↓ | NLL ↓ | Brier ↓ | Mean confidence |
+|---|---|---:|---:|---:|---:|---:|
+| Clean | Deterministic | 0.880 ± 0.021 | 0.024 ± 0.013 | 0.339 ± 0.038 | 0.175 | 0.885 |
+| Clean | Temperature scaling | 0.880 ± 0.021 | 0.019 ± 0.006 | 0.335 ± 0.033 | 0.174 | 0.874 |
+| Clean | MC Dropout | 0.880 ± 0.023 | 0.037 ± 0.007 | 0.345 ± 0.032 | 0.176 | 0.857 |
+| Clean | Deep ensemble | 0.900 ± 0.005 | 0.029 ± 0.001 | 0.290 ± 0.010 | 0.149 | 0.872 |
+| Gaussian noise | Deterministic | 0.209 ± 0.035 | 0.550 ± 0.121 | 3.77 ± 1.08 | 1.225 | 0.759 |
+| Gaussian noise | Temperature scaling | 0.209 ± 0.035 | 0.527 ± 0.138 | 3.53 ± 0.95 | 1.200 | 0.737 |
+| Gaussian noise | MC Dropout | 0.210 ± 0.035 | 0.472 ± 0.104 | 2.84 ± 0.51 | 1.123 | 0.682 |
+| Gaussian noise | Deep ensemble | 0.225 ± 0.032 | 0.425 ± 0.095 | 2.57 ± 0.52 | 1.048 | 0.648 |
+| Low contrast | Deterministic | 0.125 ± 0.041 | 0.504 ± 0.244 | 5.05 ± 1.62 | 1.227 | 0.611 |
+| Low contrast | Temperature scaling | 0.125 ± 0.041 | 0.491 ± 0.221 | 4.57 ± 1.14 | 1.194 | 0.589 |
+| Low contrast | MC Dropout | 0.141 ± 0.047 | 0.350 ± 0.238 | 3.91 ± 0.81 | 1.098 | 0.481 |
+| Low contrast | Deep ensemble | 0.093 ± 0.000 | 0.584 ± 0.103 | 4.39 ± 0.47 | 1.269 | 0.666 |
+| Occlusion | Deterministic | 0.619 ± 0.049 | 0.240 ± 0.056 | 1.40 ± 0.25 | 0.610 | 0.855 |
+| Occlusion | Temperature scaling | 0.619 ± 0.049 | 0.227 ± 0.053 | 1.32 ± 0.20 | 0.600 | 0.841 |
+| Occlusion | MC Dropout | 0.617 ± 0.048 | 0.189 ± 0.050 | 1.18 ± 0.17 | 0.576 | 0.798 |
+| Occlusion | Deep ensemble | 0.628 ± 0.032 | 0.185 ± 0.035 | 0.99 ± 0.16 | 0.523 | 0.812 |
 
-## What this shows
+Out-of-distribution (MNIST digits; no clothing label exists, so no
+accuracy/ECE/NLL/Brier — confidence, entropy, mutual information and
+entropy-based OOD-detection AUROC only):
 
-1. **On clean data, everything looks perfect** — ~100% accuracy and ECE ≈ 0.
-   Calibration measured only in-distribution is dangerously reassuring.
-2. **Under shift, the deterministic model is confidently wrong.** With
-   Gaussian noise, accuracy halves to 0.512 while mean confidence stays at
-   0.936 (ECE 0.42). At low contrast it is at chance level (0.336) yet
-   reports confidence 1.000. Softmax confidence is not reliability.
-3. **Uncertainty methods don't fix accuracy — they fix honesty.** MC Dropout
-   and the ensemble have essentially the same accuracy as the baseline in
-   every condition, but consistently better NLL and ECE: they *know* they
-   are struggling. The deep ensemble is the most honest under shift
-   (e.g. occlusion ECE 0.39 vs 0.53 deterministic), at 5× training cost;
-   MC Dropout gets part of the benefit from a single model.
-4. **Epistemic uncertainty flags the unknown.** On pure-noise OOD inputs,
-   MC Dropout entropy rises ~20× over clean data and mutual information
-   (disagreement between stochastic passes) jumps from 0.004 to 0.173 —
-   a usable "I don't know" signal for rejecting or escalating inputs,
-   even though the deterministic model still claims 89% confidence.
+| Method | OOD mean confidence | OOD mean entropy | Clean mean entropy | OOD mean mutual information | OOD AUROC (entropy) |
+|---|---:|---:|---:|---:|---:|
+| Deterministic | 0.709 ± 0.034 | 0.816 | 0.306 | — | 0.802 ± 0.020 |
+| Temperature scaling | 0.686 ± 0.010 | 0.883 | 0.337 | — | 0.809 ± 0.014 |
+| MC Dropout | 0.610 ± 0.027 | 1.111 | 0.413 | 0.304 | 0.870 ± 0.019 |
+| Deep ensemble | 0.612 ± 0.025 | 1.046 | 0.338 | 0.293 | 0.865 ± 0.034 |
 
-Reliability diagrams for the clean condition (generated by `run_experiment.py`):
+## What this shows — honestly
+
+1. **Clean data is no longer trivial, and calibration is decent.**
+   Deterministic accuracy is 0.880 (not 1.000) with ECE 0.024. Temperature
+   scaling gives the best clean ECE (0.019) for almost no cost, though
+   fitted T is close to 1 (0.97–1.20), so the model was only mildly
+   miscalibrated to begin with. The ensemble is the most accurate (0.900)
+   and best on clean NLL/Brier.
+2. **Under corruption, uncertainty methods help — modestly, not magically.**
+   Under Gaussian noise, accuracy collapses to ~0.21 for every method.
+   Confidence does fall relative to the deterministic model (0.759 →
+   0.682 MC Dropout → 0.648 ensemble), and NLL improves (3.77 → 2.84 →
+   2.57), but every method remains *wildly* overconfident: ~65–76%
+   confidence at ~21% accuracy, ECE 0.42–0.55. Saying the methods
+   "correctly reduced confidence" would overclaim; they reduced it in the
+   right direction, nowhere near enough.
+3. **Low contrast is a failure case worth naming.** Accuracy is near chance
+   (0.09–0.14) yet mean confidence is 0.48–0.67. MC Dropout is least bad
+   here (ECE 0.350, confidence 0.481); the ensemble is actually the worst
+   calibrated (ECE 0.584) despite being best elsewhere. No method is
+   reliable under this shift.
+4. **Temperature scaling does not transfer under shift.** T fitted on clean
+   validation data barely changes corrupted-condition ECE/NLL. It is a
+   clean-data calibration fix, not a robustness method.
+5. **OOD signal is real but imperfect.** On MNIST digits the deterministic
+   model still claims 0.709 mean confidence in a clothing label. MC
+   Dropout and the ensemble drop to ~0.61 and their entropy separates
+   digits from clothing with AUROC ≈ 0.87 (vs 0.80 deterministic) — a
+   usable "I don't know" signal, far from perfect detection.
+
+Reliability diagrams for the clean condition, seed 0 (generated by
+`run_experiment.py`):
+
 ![Reliability diagram, deterministic](reliability_deterministic.svg)
 
 ![Reliability diagram, MC dropout](reliability_mc_dropout.svg)
