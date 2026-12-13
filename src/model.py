@@ -12,21 +12,32 @@ import torch
 from torch import nn
 
 
-class ShapeCNN(nn.Module):
-    def __init__(self, num_classes: int = 3, dropout: float = 0.3) -> None:
+class UncertaintyCNN(nn.Module):
+    """Small CNN with dropout before the final layer.
+
+    Adaptive pooling makes the same architecture work for 16x16 synthetic
+    shapes and 28x28 Fashion-MNIST images.
+    """
+
+    def __init__(self, num_classes: int = 10, dropout: float = 0.3) -> None:
         super().__init__()
         self.features = nn.Sequential(
-            nn.Conv2d(1, 16, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
-            nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+            nn.Conv2d(1, 24, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+            nn.Conv2d(24, 48, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+            nn.AdaptiveAvgPool2d(4),
         )
         self.classifier = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(32 * 4 * 4, 64), nn.ReLU(), nn.Dropout(dropout),
-            nn.Linear(64, num_classes),
+            nn.Linear(48 * 4 * 4, 96), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(96, num_classes),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.classifier(self.features(x))
+
+
+# Backwards-compatible alias (the synthetic-shapes version used this name).
+ShapeCNN = UncertaintyCNN
 
 
 def train_model(
@@ -36,12 +47,12 @@ def train_model(
     epochs: int = 12,
     lr: float = 1e-3,
     batch_size: int = 64,
-) -> ShapeCNN:
+) -> UncertaintyCNN:
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     x = torch.from_numpy(images)
     y = torch.from_numpy(labels)
-    model = ShapeCNN()
+    model = UncertaintyCNN(num_classes=int(labels.max()) + 1)
     optimiser = torch.optim.Adam(model.parameters(), lr=lr)
     loss_fn = nn.CrossEntropyLoss()
     for _ in range(epochs):
@@ -57,23 +68,36 @@ def train_model(
 
 
 @torch.no_grad()
-def predict_deterministic(model: ShapeCNN, images: np.ndarray) -> np.ndarray:
+def predict_deterministic(model: UncertaintyCNN, images: np.ndarray) -> np.ndarray:
     """Standard inference: dropout off, one forward pass."""
     model.eval()
-    logits = model(torch.from_numpy(images))
-    return torch.softmax(logits, dim=1).numpy()
+    batches = [model(torch.from_numpy(images[i:i + 512]))
+               for i in range(0, len(images), 512)]
+    return torch.softmax(torch.cat(batches), dim=1).numpy()
 
 
 @torch.no_grad()
 def predict_mc_dropout(
-    model: ShapeCNN, images: np.ndarray, n_samples: int = 50
+    model: UncertaintyCNN, images: np.ndarray, n_samples: int = 50
 ) -> np.ndarray:
     """Monte Carlo Dropout: dropout on, `n_samples` stochastic passes.
 
     Returns an array of shape (n_samples, n, classes).
     """
     model.train()  # keeps dropout active; there are no batch-norm layers
-    x = torch.from_numpy(images)
-    passes = [torch.softmax(model(x), dim=1).numpy() for _ in range(n_samples)]
+    passes = []
+    for _ in range(n_samples):
+        batches = [model(torch.from_numpy(images[i:i + 512]))
+                   for i in range(0, len(images), 512)]
+        passes.append(torch.softmax(torch.cat(batches), dim=1).numpy())
     model.eval()
     return np.stack(passes)
+
+
+@torch.no_grad()
+def predict_logits(model: UncertaintyCNN, images: np.ndarray) -> np.ndarray:
+    """Raw logits (pre-softmax), needed for temperature scaling."""
+    model.eval()
+    batches = [model(torch.from_numpy(images[i:i + 512]))
+               for i in range(0, len(images), 512)]
+    return torch.cat(batches).numpy()
