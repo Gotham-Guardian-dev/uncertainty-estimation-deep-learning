@@ -1,14 +1,29 @@
-"""Train, compare uncertainty methods, and stress-test under shift.
+"""Train on Fashion-MNIST, compare uncertainty methods, stress-test shift.
 
-Methods compared
-----------------
+Data
+----
+In-distribution: Fashion-MNIST (real 28x28 clothing images). Per seed,
+20,000 training and 5,000 validation images are drawn from the 60k pool
+(different split per seed); evaluation uses 1,500 official test images.
+Out-of-distribution: 1,500 MNIST handwritten-digit test images. The model
+was never trained on digits, so there is no meaningful "correct" clothing
+label for them: on OOD inputs we report only confidence, predictive
+entropy, mutual information and entropy-based OOD-detection AUROC.
+ECE/NLL/Brier are NOT reported for OOD (an earlier synthetic version of
+this project incorrectly implied they were).
+
+Methods compared (per seed; 3 seeds, results reported as mean +/- std)
+----------------------------------------------------------------------
 1. Deterministic CNN      - one forward pass, dropout off (the baseline).
-2. Monte Carlo Dropout    - 50 stochastic passes, averaged.
-3. Deep ensemble          - 5 independently trained CNNs, averaged.
+2. Temperature scaling    - deterministic logits / T, T fitted on the
+                            validation split by minimizing NLL.
+3. Monte Carlo Dropout    - 50 stochastic passes of model 1, averaged.
+4. Deep ensemble          - 5 independently trained CNNs, averaged.
 
-Conditions: clean test data, three corruptions (Gaussian noise, low
-contrast, centre occlusion) and pure-noise out-of-distribution inputs.
+Conditions: clean test data and three corruptions (Gaussian noise,
+low contrast, centre occlusion), plus MNIST as OOD.
 Writes results/results.json, results/results.csv and reliability plots.
+Runtime on a modest CPU: roughly 25-35 minutes (15 CNN trainings).
 """
 from __future__ import annotations
 
@@ -22,12 +37,28 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from src.data import corrupt, make_dataset, make_ood
-from src.metrics import mutual_information, predictive_entropy, summarise
-from src.model import predict_deterministic, predict_mc_dropout, train_model
+from src.data import corrupt, load_fashion_mnist, load_mnist_ood
+from src.metrics import (
+    apply_temperature,
+    auroc,
+    fit_temperature,
+    mutual_information,
+    predictive_entropy,
+    summarise,
+)
+from src.model import (
+    predict_deterministic,
+    predict_logits,
+    predict_mc_dropout,
+    train_model,
+)
 
 RESULTS = Path(__file__).parent / "results"
 CONDITIONS = ["clean", "gaussian_noise", "low_contrast", "occlusion"]
+METHODS = ["deterministic", "temperature_scaling", "mc_dropout", "deep_ensemble"]
+SEEDS = [0, 1, 2]
+TRAIN_SIZE, VAL_SIZE, TEST_SIZE, OOD_SIZE = 20000, 5000, 1500, 1500
+EPOCHS = 10
 
 
 def reliability_plot(probs: np.ndarray, labels: np.ndarray, path: Path, title: str) -> None:
@@ -45,7 +76,7 @@ def reliability_plot(probs: np.ndarray, labels: np.ndarray, path: Path, title: s
     plt.plot(centres, accuracies, "o-", label=title)
     plt.xlabel("mean predicted confidence")
     plt.ylabel("empirical accuracy")
-    plt.title(f"Reliability diagram — {title}")
+    plt.title(f"Reliability diagram - {title} (clean Fashion-MNIST, seed 0)")
     plt.legend()
     plt.tight_layout()
     plt.savefig(path, dpi=150)
@@ -53,52 +84,129 @@ def reliability_plot(probs: np.ndarray, labels: np.ndarray, path: Path, title: s
     plt.close()
 
 
-def main() -> None:
-    RESULTS.mkdir(exist_ok=True)
-    train_x, train_y = make_dataset(4000, seed=1)
-    test_x, test_y = make_dataset(1000, seed=2)
-    ood_x = make_ood(500)
+def run_seed(seed: int, ood_x: np.ndarray) -> dict:
+    """One full repetition: fresh split, 5-model ensemble, all methods."""
+    data = load_fashion_mnist(TRAIN_SIZE, VAL_SIZE, TEST_SIZE, seed=seed)
+    train_x, train_y = data["train"]
+    val_x, val_y = data["val"]
+    test_x, test_y = data["test"]
 
-    print("Training 5 CNNs for the ensemble (first one is also the MC-dropout model)...")
-    models = [train_model(train_x, train_y, seed=s) for s in range(5)]
+    print(f"[seed {seed}] training 5 CNNs ...", flush=True)
+    models = [
+        train_model(train_x, train_y, seed=100 * seed + i,
+                    epochs=EPOCHS, lr=2e-3, batch_size=128)
+        for i in range(5)
+    ]
+    temperature = fit_temperature(predict_logits(models[0], val_x), val_y)
+    print(f"[seed {seed}] fitted temperature T = {temperature:.3f}", flush=True)
 
-    rows: list[dict] = []
+    def method_probs(x: np.ndarray) -> dict[str, tuple[np.ndarray, np.ndarray | None]]:
+        """Mean probs per method, plus stochastic samples where available."""
+        logits = predict_logits(models[0], x)
+        mc_samples = predict_mc_dropout(models[0], x, n_samples=50)
+        ensemble_samples = np.stack([predict_deterministic(m, x) for m in models])
+        from src.metrics import softmax
+        return {
+            "deterministic": (softmax(logits), None),
+            "temperature_scaling": (apply_temperature(logits, temperature), None),
+            "mc_dropout": (mc_samples.mean(axis=0), mc_samples),
+            "deep_ensemble": (ensemble_samples.mean(axis=0), ensemble_samples),
+        }
+
+    rows = []
+    clean_entropy = {}
     for condition in CONDITIONS:
         x = corrupt(test_x, condition, seed=3)
-        deterministic = predict_deterministic(models[0], x)
-        mc_samples = predict_mc_dropout(models[0], x, n_samples=50)
-        ensemble = np.mean([predict_deterministic(m, x) for m in models], axis=0)
-        for method, probs in [
-            ("deterministic", deterministic),
-            ("mc_dropout", mc_samples.mean(axis=0)),
-            ("deep_ensemble", ensemble),
-        ]:
-            row = {"condition": condition, "method": method, **summarise(probs, test_y)}
-            if method == "mc_dropout":
+        for method, (probs, samples) in method_probs(x).items():
+            row = {"seed": seed, "condition": condition, "method": method,
+                   **summarise(probs, test_y)}
+            if samples is not None:
                 row["mean_mutual_information"] = round(
-                    float(mutual_information(mc_samples).mean()), 4
-                )
+                    float(mutual_information(samples).mean()), 4)
             rows.append(row)
-            print(row)
-        if condition == "clean":
-            reliability_plot(deterministic, test_y, RESULTS / "reliability_deterministic.png", "deterministic")
-            reliability_plot(mc_samples.mean(axis=0), test_y, RESULTS / "reliability_mc_dropout.png", "MC dropout")
+            if condition == "clean":
+                clean_entropy[method] = predictive_entropy(probs)
+        print(f"[seed {seed}] {condition} done", flush=True)
 
-    # Out-of-distribution: there is no correct label, so the honest answer is
-    # high uncertainty. Compare mean entropy / confidence on noise vs clean.
-    ood = {
-        "deterministic_mean_confidence": round(float(predict_deterministic(models[0], ood_x).max(axis=1).mean()), 4),
-        "mc_dropout_mean_entropy": round(float(predictive_entropy(predict_mc_dropout(models[0], ood_x).mean(axis=0)).mean()), 4),
-        "mc_dropout_mean_mutual_information": round(float(mutual_information(predict_mc_dropout(models[0], ood_x)).mean()), 4),
-        "clean_mc_dropout_mean_entropy": round(float(predictive_entropy(predict_mc_dropout(models[0], test_x).mean(axis=0)).mean()), 4),
+    # OOD (MNIST digits): no clothing label exists, so no accuracy/ECE/NLL/
+    # Brier. Report confidence/entropy/MI for every method, and AUROC of
+    # entropy as an OOD detector (clean Fashion-MNIST vs MNIST).
+    ood_rows = []
+    for method, (probs, samples) in method_probs(ood_x).items():
+        entropy = predictive_entropy(probs)
+        row = {
+            "seed": seed, "method": method,
+            "ood_mean_confidence": round(float(probs.max(axis=1).mean()), 4),
+            "ood_mean_entropy": round(float(entropy.mean()), 4),
+            "clean_mean_entropy": round(float(clean_entropy[method].mean()), 4),
+            "ood_auroc_entropy": round(float(auroc(
+                np.concatenate([clean_entropy[method], entropy]),
+                np.array([False] * len(clean_entropy[method])
+                         + [True] * len(entropy)))), 4),
+        }
+        if samples is not None:
+            row["ood_mean_mutual_information"] = round(
+                float(mutual_information(samples).mean()), 4)
+        ood_rows.append(row)
+    print(f"[seed {seed}] OOD done", flush=True)
+
+    if seed == 0:
+        reliability_plot(predict_deterministic(models[0], test_x), test_y,
+                         RESULTS / "reliability_deterministic.png", "deterministic")
+        mc = predict_mc_dropout(models[0], test_x, n_samples=50).mean(axis=0)
+        reliability_plot(mc, test_y, RESULTS / "reliability_mc_dropout.png", "MC dropout")
+
+    return {"seed": seed, "temperature": round(temperature, 4),
+            "rows": rows, "ood_rows": ood_rows}
+
+
+def aggregate(per_seed: list[dict], key: str, group_fields: list[str]) -> list[dict]:
+    """Mean +/- std across seeds for every numeric field."""
+    groups: dict[tuple, list[dict]] = {}
+    for entry in per_seed:
+        for row in entry[key]:
+            groups.setdefault(tuple(row[f] for f in group_fields), []).append(row)
+    aggregated = []
+    for group_key, rows in sorted(groups.items()):
+        out = dict(zip(group_fields, group_key))
+        out["n_seeds"] = len(rows)
+        for field in rows[0]:
+            if field in group_fields or field == "seed":
+                continue
+            values = [r[field] for r in rows if field in r]
+            if values:
+                out[f"{field}_mean"] = round(float(np.mean(values)), 4)
+                out[f"{field}_std"] = round(float(np.std(values)), 4)
+        aggregated.append(out)
+    return aggregated
+
+
+def main() -> None:
+    RESULTS.mkdir(exist_ok=True)
+    ood_x = load_mnist_ood(OOD_SIZE)
+    per_seed = [run_seed(seed, ood_x) for seed in SEEDS]
+    summary = aggregate(per_seed, "rows", ["condition", "method"])
+    ood_summary = aggregate(per_seed, "ood_rows", ["method"])
+    output = {
+        "config": {
+            "dataset": "Fashion-MNIST (in-distribution), MNIST test (OOD)",
+            "train_size": TRAIN_SIZE, "val_size": VAL_SIZE,
+            "test_size": TEST_SIZE, "ood_size": OOD_SIZE,
+            "epochs": EPOCHS, "ensemble_members": 5, "mc_dropout_passes": 50,
+            "seeds": SEEDS,
+            "temperatures": {str(e["seed"]): e["temperature"] for e in per_seed},
+        },
+        "summary_mean_std_across_seeds": summary,
+        "ood_summary_mean_std_across_seeds": ood_summary,
+        "per_seed": per_seed,
     }
-    print("OOD:", ood)
-
-    (RESULTS / "results.json").write_text(json.dumps({"rows": rows, "ood": ood}, indent=2))
+    (RESULTS / "results.json").write_text(json.dumps(output, indent=2))
     with open(RESULTS / "results.csv", "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=sorted({k for r in rows for k in r}))
+        writer = csv.DictWriter(f, fieldnames=list(summary[0]))
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows(summary)
+    for row in summary + ood_summary:
+        print(row)
     print(f"\nSaved results to {RESULTS}")
 
 

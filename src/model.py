@@ -22,14 +22,14 @@ class UncertaintyCNN(nn.Module):
     def __init__(self, num_classes: int = 10, dropout: float = 0.3) -> None:
         super().__init__()
         self.features = nn.Sequential(
-            nn.Conv2d(1, 24, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
-            nn.Conv2d(24, 48, 3, padding=1), nn.ReLU(), nn.MaxPool2d(2),
+            nn.Conv2d(1, 16, 3, padding=1), nn.BatchNorm2d(16), nn.ReLU(), nn.MaxPool2d(2),
+            nn.Conv2d(16, 32, 3, padding=1), nn.BatchNorm2d(32), nn.ReLU(), nn.MaxPool2d(2),
             nn.AdaptiveAvgPool2d(4),
         )
         self.classifier = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(48 * 4 * 4, 96), nn.ReLU(), nn.Dropout(dropout),
-            nn.Linear(96, num_classes),
+            nn.Linear(32 * 4 * 4, 64), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(64, num_classes),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -84,7 +84,10 @@ def predict_mc_dropout(
 
     Returns an array of shape (n_samples, n, classes).
     """
-    model.train()  # keeps dropout active; there are no batch-norm layers
+    model.eval()
+    for module in model.modules():  # dropout on, batch-norm stays in eval mode
+        if isinstance(module, nn.Dropout):
+            module.train()
     passes = []
     for _ in range(n_samples):
         batches = [model(torch.from_numpy(images[i:i + 512]))

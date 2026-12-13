@@ -77,3 +77,57 @@ def summarise(probs: np.ndarray, labels: np.ndarray) -> dict[str, float]:
         "mean_confidence": round(float(probs.max(axis=1).mean()), 4),
         "mean_entropy": round(float(predictive_entropy(probs).mean()), 4),
     }
+
+
+def softmax(logits: np.ndarray) -> np.ndarray:
+    z = logits - logits.max(axis=1, keepdims=True)
+    e = np.exp(z)
+    return e / e.sum(axis=1, keepdims=True)
+
+
+def fit_temperature(logits: np.ndarray, labels: np.ndarray) -> float:
+    """Fit temperature T on validation data by minimizing NLL.
+
+    Temperature scaling (Guo et al., 2017) divides logits by a single
+    scalar T > 0 before softmax. T > 1 softens overconfident predictions.
+    It never changes the predicted class, only the confidence, which makes
+    it the standard cheap calibration baseline. Fitted on validation data
+    only; the test set is never used to choose T.
+    """
+    from scipy.optimize import minimize_scalar
+
+    def nll(log_t: float) -> float:
+        return negative_log_likelihood(softmax(logits / np.exp(log_t)), labels)
+
+    result = minimize_scalar(nll, bounds=(-2, 2), method="bounded")
+    return float(np.exp(result.x))
+
+
+def apply_temperature(logits: np.ndarray, temperature: float) -> np.ndarray:
+    return softmax(logits / temperature)
+
+
+def auroc(scores: np.ndarray, is_positive: np.ndarray) -> float:
+    """Area under ROC curve via the rank (Mann-Whitney) statistic.
+
+    Used for OOD detection: score = predictive entropy, positive = OOD.
+    0.5 is chance, 1.0 is perfect separation.
+    """
+    scores = np.asarray(scores, dtype=float)
+    is_positive = np.asarray(is_positive, dtype=bool)
+    order = np.argsort(scores)
+    ranks = np.empty(len(scores), dtype=float)
+    ranks[order] = np.arange(1, len(scores) + 1)
+    # average ranks for ties
+    sorted_scores = scores[order]
+    i = 0
+    while i < len(scores):
+        j = i
+        while j + 1 < len(scores) and sorted_scores[j + 1] == sorted_scores[i]:
+            j += 1
+        if j > i:
+            ranks[order[i:j + 1]] = ranks[order[i:j + 1]].mean()
+        i = j + 1
+    n_pos = is_positive.sum()
+    n_neg = len(scores) - n_pos
+    return float((ranks[is_positive].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
