@@ -65,9 +65,8 @@ def make_ood(n: int, seed: int = 99) -> np.ndarray:
 # ---------------------------------------------------------------------------
 # Real data: Fashion-MNIST (in-distribution) and MNIST (out-of-distribution)
 #
-# The original version of this project used synthetic 16x16 shapes. That
-# task turned out too easy (100% clean accuracy), so the headline experiment
-# now uses real data: Fashion-MNIST clothing images for training/testing,
+# The headline experiment uses real data: Fashion-MNIST clothing images
+# for training/testing,
 # and MNIST handwritten digits as unfamiliar out-of-distribution inputs
 # (same 28x28 grayscale format, completely different content). Files are
 # the original IDX gzip files, downloaded with the standard library only

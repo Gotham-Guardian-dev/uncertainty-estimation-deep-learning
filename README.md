@@ -20,10 +20,9 @@ answering "how sure are you?":
 4. **Deep ensemble** (Lakshminarayanan et al., 2017) — 5 independently
    trained CNNs, averaged.
 
-> An earlier version used synthetic 16×16 shapes (circle/square/triangle).
-> That task was too easy — 100% clean accuracy — so the headline experiment
-> moved to real data. The synthetic generator remains in `src/data.py` for
-> quick offline checks, but no headline claim rests on it.
+A synthetic shape generator (circle/square/triangle on 16×16 canvases)
+remains in `src/data.py` for quick offline checks. All reported results
+use the real data described below.
 
 ## Data and protocol
 
@@ -56,7 +55,7 @@ answering "how sure are you?":
 Reliability matters most when the data changes. The same models are
 evaluated on clean test images, three corruptions (Gaussian noise, low
 contrast, centre occlusion), and MNIST digits as unfamiliar inputs — where
-the honest answer is *high uncertainty*, not a confident clothing label.
+the desired answer is *high uncertainty*, not a confident clothing label.
 
 ## Run it
 

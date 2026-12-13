@@ -7,12 +7,6 @@ T = 1.098, 1.204, 0.970. MC Dropout: 50 stochastic passes. Ensemble:
 5 CNNs. Full table: [`results.csv`](results.csv); per-seed values in
 [`results.json`](results.json).
 
-> Earlier version: synthetic 16×16 shapes, 100% clean accuracy — too easy,
-> and it implied ECE/NLL/Brier were evaluated on out-of-distribution
-> inputs. They were not (OOD inputs have no meaningful label), and the
-> ensemble was never run on them. Both are fixed here: real data, and OOD
-> rows below report confidence/entropy/mutual information/AUROC only.
-
 | Condition | Method | Accuracy | ECE ↓ | NLL ↓ | Brier ↓ | Mean confidence |
 |---|---|---:|---:|---:|---:|---:|
 | Clean | Deterministic | 0.880 ± 0.021 | 0.024 ± 0.013 | 0.339 ± 0.038 | 0.175 | 0.885 |
@@ -43,10 +37,10 @@ entropy-based OOD-detection AUROC only):
 | MC Dropout | 0.610 ± 0.027 | 1.111 | 0.413 | 0.304 | 0.870 ± 0.019 |
 | Deep ensemble | 0.612 ± 0.025 | 1.046 | 0.338 | 0.293 | 0.865 ± 0.034 |
 
-## What this shows — honestly
+## What this shows
 
-1. **Clean data is no longer trivial, and calibration is decent.**
-   Deterministic accuracy is 0.880 (not 1.000) with ECE 0.024. Temperature
+1. **Clean calibration is decent.**
+   Deterministic accuracy is 0.880 with ECE 0.024. Temperature
    scaling gives the best clean ECE (0.019) for almost no cost, though
    fitted T is close to 1 (0.97–1.20), so the model was only mildly
    miscalibrated to begin with. The ensemble is the most accurate (0.900)
@@ -56,10 +50,9 @@ entropy-based OOD-detection AUROC only):
    Confidence does fall relative to the deterministic model (0.759 →
    0.682 MC Dropout → 0.648 ensemble), and NLL improves (3.77 → 2.84 →
    2.57), but every method remains *wildly* overconfident: ~65–76%
-   confidence at ~21% accuracy, ECE 0.42–0.55. Saying the methods
-   "correctly reduced confidence" would overclaim; they reduced it in the
-   right direction, nowhere near enough.
-3. **Low contrast is a failure case worth naming.** Accuracy is near chance
+   confidence at ~21% accuracy, ECE 0.42–0.55. The methods reduce
+   confidence in the right direction, nowhere near enough.
+3. **Low contrast is a failure case.** Accuracy is near chance
    (0.09–0.14) yet mean confidence is 0.48–0.67. MC Dropout is least bad
    here (ECE 0.350, confidence 0.481); the ensemble is actually the worst
    calibrated (ECE 0.584) despite being best elsewhere. No method is
