@@ -1,0 +1,134 @@
+{
+  "rows": [
+    {
+      "condition": "clean",
+      "method": "deterministic",
+      "accuracy": 1.0,
+      "ece": 0.003,
+      "nll": 0.0034,
+      "brier": 0.0012,
+      "mean_confidence": 0.997,
+      "mean_entropy": 0.011
+    },
+    {
+      "condition": "clean",
+      "method": "mc_dropout",
+      "accuracy": 0.999,
+      "ece": 0.0042,
+      "nll": 0.0057,
+      "brier": 0.0016,
+      "mean_confidence": 0.9949,
+      "mean_entropy": 0.0206,
+      "mean_mutual_information": 0.0037
+    },
+    {
+      "condition": "clean",
+      "method": "deep_ensemble",
+      "accuracy": 0.999,
+      "ece": 0.0044,
+      "nll": 0.0052,
+      "brier": 0.0018,
+      "mean_confidence": 0.9959,
+      "mean_entropy": 0.0164
+    },
+    {
+      "condition": "gaussian_noise",
+      "method": "deterministic",
+      "accuracy": 0.512,
+      "ece": 0.4243,
+      "nll": 4.4032,
+      "brier": 0.8788,
+      "mean_confidence": 0.9363,
+      "mean_entropy": 0.1451
+    },
+    {
+      "condition": "gaussian_noise",
+      "method": "mc_dropout",
+      "accuracy": 0.512,
+      "ece": 0.3903,
+      "nll": 3.0561,
+      "brier": 0.8297,
+      "mean_confidence": 0.9023,
+      "mean_entropy": 0.2223,
+      "mean_mutual_information": 0.0802
+    },
+    {
+      "condition": "gaussian_noise",
+      "method": "deep_ensemble",
+      "accuracy": 0.512,
+      "ece": 0.3323,
+      "nll": 2.6248,
+      "brier": 0.7615,
+      "mean_confidence": 0.8443,
+      "mean_entropy": 0.3272
+    },
+    {
+      "condition": "low_contrast",
+      "method": "deterministic",
+      "accuracy": 0.336,
+      "ece": 0.664,
+      "nll": 11.4388,
+      "brier": 1.328,
+      "mean_confidence": 1.0,
+      "mean_entropy": 0.0
+    },
+    {
+      "condition": "low_contrast",
+      "method": "mc_dropout",
+      "accuracy": 0.336,
+      "ece": 0.664,
+      "nll": 8.7705,
+      "brier": 1.3279,
+      "mean_confidence": 1.0,
+      "mean_entropy": 0.0004,
+      "mean_mutual_information": 0.0001
+    },
+    {
+      "condition": "low_contrast",
+      "method": "deep_ensemble",
+      "accuracy": 0.336,
+      "ece": 0.6448,
+      "nll": 6.2414,
+      "brier": 1.2816,
+      "mean_confidence": 0.9808,
+      "mean_entropy": 0.0914
+    },
+    {
+      "condition": "occlusion",
+      "method": "deterministic",
+      "accuracy": 0.408,
+      "ece": 0.5275,
+      "nll": 3.113,
+      "brier": 1.0763,
+      "mean_confidence": 0.9351,
+      "mean_entropy": 0.2005
+    },
+    {
+      "condition": "occlusion",
+      "method": "mc_dropout",
+      "accuracy": 0.407,
+      "ece": 0.5091,
+      "nll": 2.6073,
+      "brier": 1.0472,
+      "mean_confidence": 0.9161,
+      "mean_entropy": 0.2532,
+      "mean_mutual_information": 0.0351
+    },
+    {
+      "condition": "occlusion",
+      "method": "deep_ensemble",
+      "accuracy": 0.404,
+      "ece": 0.3866,
+      "nll": 1.6699,
+      "brier": 0.8519,
+      "mean_confidence": 0.7871,
+      "mean_entropy": 0.4803
+    }
+  ],
+  "ood": {
+    "deterministic_mean_confidence": 0.893,
+    "mc_dropout_mean_entropy": 0.4027,
+    "mc_dropout_mean_mutual_information": 0.1728,
+    "clean_mc_dropout_mean_entropy": 0.0205
+  }
+}

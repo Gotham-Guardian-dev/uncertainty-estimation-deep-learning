@@ -1,0 +1,13 @@
+accuracy,brier,condition,ece,mean_confidence,mean_entropy,mean_mutual_information,method,nll
+1.0,0.0012,clean,0.003,0.997,0.011,,deterministic,0.0034
+0.999,0.0016,clean,0.0042,0.9949,0.0206,0.0037,mc_dropout,0.0057
+0.999,0.0018,clean,0.0044,0.9959,0.0164,,deep_ensemble,0.0052
+0.512,0.8788,gaussian_noise,0.4243,0.9363,0.1451,,deterministic,4.4032
+0.512,0.8297,gaussian_noise,0.3903,0.9023,0.2223,0.0802,mc_dropout,3.0561
+0.512,0.7615,gaussian_noise,0.3323,0.8443,0.3272,,deep_ensemble,2.6248
+0.336,1.328,low_contrast,0.664,1.0,0.0,,deterministic,11.4388
+0.336,1.3279,low_contrast,0.664,1.0,0.0004,0.0001,mc_dropout,8.7705
+0.336,1.2816,low_contrast,0.6448,0.9808,0.0914,,deep_ensemble,6.2414
+0.408,1.0763,occlusion,0.5275,0.9351,0.2005,,deterministic,3.113
+0.407,1.0472,occlusion,0.5091,0.9161,0.2532,0.0351,mc_dropout,2.6073
+0.404,0.8519,occlusion,0.3866,0.7871,0.4803,,deep_ensemble,1.6699
